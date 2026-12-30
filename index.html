@@ -734,7 +734,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-of
 // ---------- Einstellungen ----------
 const API='https://api.brightsky.dev/radar', START=[51.4556,7.0116], BACK=120, AHEAD=120; // Minuten
 // Rohwert = 0,01 mm je 5 min -> mm/h = Wert * 0,12. [ab Rohwert, Farbe, Text]
-const LV=[[2,'#a3ffff','ab 0,2 mm/h'],[5,'#55d2ff','ab 0,6'],[10,'#35aaff','ab 1,2'],[21,'#2088ee','ab 2,5'],
+const LV=[[1,'#cbe9ef','ab 0,1 (Niesel)'],[2,'#a3ffff','ab 0,2'],[5,'#55d2ff','ab 0,6'],[10,'#35aaff','ab 1,2'],[21,'#2088ee','ab 2,5'],
  [42,'#1459c8','ab 5'],[84,'#6b2fc4','ab 10'],[208,'#cc22a4','ab 25'],[417,'#ff3b30','ab 50']];
 const $=i=>document.getElementById(i), MIN=6e4;
 const hm=t=>new Date(t).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
@@ -763,12 +763,12 @@ const ctx=cv.getContext('2d'),img=ctx.createImageData(CW,CH),px=new Uint32Array(
  for(let y=0;y<CH;y++){const m=my(N)-(y+.5)/CH*(my(N)-my(S)),r=KR*tf(2*Math.atan(Math.exp(m))-Math.PI/2);
   for(let x=0;x<CW;x++){const i=Math.round((r*sn[x]+543196.835217764)/1e3),j=Math.round((r*cs[x]-3622588.8619310018)/1e3);
    if(i>=0&&i<GW&&j>=0&&j<GH)lut[y*CW+x]=j*GW+i}}}
-const pal=new Uint32Array(9);LV.forEach(([,c],i)=>{const n=parseInt(c.slice(1),16);pal[i+1]=(255<<24|(n&255)<<16|(n&0xff00)|n>>16)>>>0});
+const pal=new Uint32Array(LV.length+1);LV.forEach(([,c],i)=>{const n=parseInt(c.slice(1),16);pal[i+1]=(255<<24|(n&255)<<16|(n&0xff00)|n>>16)>>>0});
 L.svgOverlay(cv,[[S,W0],[N,E0]]).addTo(map);
 function paint(f){for(let k=0;k<px.length;k++){const g=lut[k];px[k]=g<0?0:pal[f[g]]}ctx.putImageData(img,0,0)}
 
 // ---------- Daten ----------
-const level=v=>{let l=0;while(l<8&&v>=LV[l][0])l++;return l};
+const level=v=>{let l=0;while(l<LV.length&&v>=LV[l][0])l++;return l};
 const LT=new Uint8Array(65536);for(let v=0;v<32768;v++)LT[v]=level(v);
 const frames=new Map();let t0=0,step=store.get('radar.step')===5?5:15,idx=0,playing=false,timer,series=[],run=0,shown=null,pr=0;
 const iso=t=>new Date(t).toISOString();
@@ -809,10 +809,10 @@ function text(){
  const kind=v=>v<21?'Leichter Regen':v<84?'Regen':'Starker Regen';let h,s;
  if(!f.length){h='Keine aktuelle Vorhersage';s='Letzte Messung '+hm(t0)}
  else if(w(f[0])){const e=f.findIndex((p,i)=>!w(p)&&(!f[i+1]||!w(f[i+1])));h=kind(f[0].v)+' an deinem Ort';s=e<0?'Hält voraussichtlich bis '+hm(f[f.length-1].t)+' oder länger an':'Hört gegen '+hm(f[e].t)+' auf (in ca. '+mn(f[e].t)+' min)'}
- else{const b=f.find(w);if(b){h='Regen in ca. '+mn(b.t)+' min';s='Ab etwa '+hm(b.t)+' an deinem Ort'}else{h='Es bleibt trocken';s='An deinem Ort bis mindestens '+hm(f[f.length-1].t)}}
+ else{const b=f.find(w);if(b){h='Regen in ca. '+mn(b.t)+' min';s='Ab etwa '+hm(b.t)+' an deinem Ort'}else if(f.some(p=>p.v===1)){const d=f.find(p=>p.v===1);h='Leichter Niesel möglich';s=(d===f[0]?'Jetzt':'Ab etwa '+hm(d.t))+' an deinem Ort, sonst kein Regen bis '+hm(f[f.length-1].t)}else{h='Es bleibt trocken';s='An deinem Ort bis mindestens '+hm(f[f.length-1].t)}}
  $('head').textContent=h;$('sub').textContent=s;
  const by=new Map(series.map(p=>[p.t,p.v]));let o='';
- for(let m=-BACK;m<=AHEAD;m+=5){const v=by.get(t0+m*MIN)|0,l=level(v);o+=l?`<i style="height:${10+90*l/8}%;background:${LV[l-1][1]}"></i>`:'<i></i>'}
+ for(let m=-BACK;m<=AHEAD;m+=5){const v=by.get(t0+m*MIN)|0,l=level(v);o+=l?`<i style="height:${10+90*l/LV.length}%;background:${LV[l-1][1]}"></i>`:'<i></i>'}
  $('bars').innerHTML=o}
 function scale(){const n=times().length,c=BACK/(BACK+AHEAD)*100;$('rng').max=n-1;$('rng').value=idx;
  $('rng').style.setProperty('--tr',`linear-gradient(90deg,#fff ${c}%,var(--sun) ${c}%)`);
@@ -837,7 +837,7 @@ const segs=[...document.querySelectorAll('[data-s]')],seg=()=>segs.forEach(b=>b.
 segs.forEach(b=>b.onclick=()=>{const t=t0&&times()[idx];step=+b.dataset.s;store.set('radar.step',step);seg();if(!t0)return;
  const ts=times();idx=ts.reduce((q,v,i)=>Math.abs(v-t)<Math.abs(ts[q]-t)?i:q,0);scale();draw();queue()});
 $('zi').onclick=()=>map.zoomIn(1);$('zo').onclick=()=>map.zoomOut(1);
-$('leg').innerHTML='<b>Regen in mm/h</b>'+LV.map(([,c,t])=>`<div><i style="background:${c}"></i>${t.replace(' mm/h','')}</div>`).join('');
+$('leg').innerHTML='<b>Regen in mm/h</b>'+LV.map(([,c,t])=>`<div><i style="background:${c}"></i>${t}</div>`).join('');
 $('lb').onclick=()=>{const h=$('leg').hidden=!$('leg').hidden;$('lb').setAttribute('aria-expanded',!h)};
 $('loc').onclick=()=>{if(!navigator.geolocation||!isSecureContext){$('sub').textContent='Standort geht nur über https. Tippe stattdessen auf die Karte.';return}
  $('sub').textContent='Standort wird gesucht …';
